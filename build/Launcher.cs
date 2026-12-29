@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
@@ -8,6 +9,15 @@ namespace AIUsageWidgetLauncher
 {
     static class Program
     {
+        static bool IsZh
+        {
+            get
+            {
+                try { return CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase); }
+                catch { return false; }
+            }
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
@@ -20,14 +30,18 @@ namespace AIUsageWidgetLauncher
             }
             if (!File.Exists(scriptPath))
             {
-                ShowError(baseDir, "未找到启动脚本：app\\Start-WorkBuddyEdition.ps1");
+                ShowError(baseDir, IsZh
+                    ? "未找到启动脚本：app\\Start-WorkBuddyEdition.ps1"
+                    : "Startup script not found: app\\Start-WorkBuddyEdition.ps1");
                 return;
             }
 
             string psExe = FindPowerShell();
             if (string.IsNullOrEmpty(psExe))
             {
-                ShowError(baseDir, "未找到 PowerShell（pwsh.exe 或 powershell.exe）。");
+                ShowError(baseDir, IsZh
+                    ? "未找到 PowerShell（pwsh.exe 或 powershell.exe）。"
+                    : "PowerShell (pwsh.exe or powershell.exe) not found.");
                 return;
             }
 
@@ -61,7 +75,7 @@ namespace AIUsageWidgetLauncher
             }
             catch (Exception ex)
             {
-                ShowError(baseDir, "启动失败：" + ex.Message);
+                ShowError(baseDir, (IsZh ? "启动失败：" : "Failed to launch: ") + ex.Message);
             }
         }
 
@@ -93,7 +107,7 @@ namespace AIUsageWidgetLauncher
                 File.WriteAllText(logPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine + msg, new UTF8Encoding(false));
             }
             catch { }
-            MessageBox.Show(msg, "AI 余额悬浮窗", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(msg, IsZh ? "AI 余额悬浮窗" : "AI Balance Widget", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }

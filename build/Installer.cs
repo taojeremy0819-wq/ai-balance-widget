@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Management;
@@ -15,8 +16,7 @@ namespace AIUsageWidgetInstaller
 {
     static class Program
     {
-        public const string AppName = "AI 余额悬浮窗";
-        public const string AppVersion = "1.0.0";
+        public const string AppVersion = "1.1.0";
         public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AIUsageWidget";
         public const string ResourceName = "AIUsageWidget.payload.zip";
 
@@ -74,7 +74,7 @@ namespace AIUsageWidgetInstaller
             using (Stream stream = asm.GetManifestResourceStream(ResourceName))
             {
                 if (stream == null)
-                    throw new InvalidOperationException("安装包内部资源缺失：" + ResourceName);
+                    throw new InvalidOperationException("Missing embedded installer payload: " + ResourceName);
 
                 using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
                 {
@@ -91,7 +91,7 @@ namespace AIUsageWidgetInstaller
                         string destPath = Path.GetFullPath(Path.Combine(targetDir, rel));
                         string rootPrefix = Path.GetFullPath(targetDir).TrimEnd('\\') + "\\";
                         if (!destPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidOperationException("非法安装路径：" + rel);
+                            throw new InvalidOperationException("Invalid archive path: " + rel);
 
                         string parent = Path.GetDirectoryName(destPath);
                         if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
@@ -152,7 +152,7 @@ namespace AIUsageWidgetInstaller
             Marshal.FinalReleaseComObject(shell);
         }
 
-        public static void RegisterUninstall(string targetDir)
+        public static void RegisterUninstall(string targetDir, bool isZh)
         {
             string exe = Path.Combine(targetDir, "AIUsageWidget.exe");
             string uninstall = Path.Combine(targetDir, "Uninstall.exe");
@@ -160,7 +160,7 @@ namespace AIUsageWidgetInstaller
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
                 if (key == null) return;
-                key.SetValue("DisplayName", AppName);
+                key.SetValue("DisplayName", isZh ? "AI 余额悬浮窗" : "AI Balance Widget");
                 key.SetValue("DisplayVersion", AppVersion);
                 key.SetValue("Publisher", "AI Balance Widget");
                 key.SetValue("InstallLocation", targetDir);
@@ -175,47 +175,58 @@ namespace AIUsageWidgetInstaller
 
     sealed class SetupForm : Form
     {
+        bool _isZh;
+        readonly Label _lblTitle;
+        readonly Label _lblSub;
+        readonly Label _lblDir;
         readonly TextBox _txtDir;
+        readonly Button _btnBrowse;
+        readonly Button _btnLang;
         readonly CheckBox _chkDesktop;
         readonly CheckBox _chkStartMenu;
         readonly CheckBox _chkLaunch;
-        readonly Button _btnInstall;
-        readonly Button _btnBrowse;
         readonly Label _lblStatus;
+        readonly Button _btnInstall;
+        readonly Button _btnCancel;
 
         public SetupForm()
         {
-            Text = Program.AppName + " v" + Program.AppVersion + " · 安装向导";
-            ClientSize = new Size(500, 292);
+            try { _isZh = CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase); }
+            catch { _isZh = false; }
+
+            ClientSize = new Size(510, 296);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            Font = new Font("Microsoft YaHei UI", 9f);
             BackColor = Color.FromArgb(24, 24, 27);
             ForeColor = Color.FromArgb(244, 244, 245);
 
-            var lblTitle = new Label
+            _lblTitle = new Label
             {
-                Text = "AI 余额悬浮窗",
-                Font = new Font("Microsoft YaHei UI", 14f, FontStyle.Bold),
-                Bounds = new Rectangle(24, 18, 452, 30),
+                Bounds = new Rectangle(24, 18, 370, 30),
                 ForeColor = Color.FromArgb(244, 244, 245)
             };
 
-            var lblSub = new Label
+            _btnLang = new Button
             {
-                Text = "版本 " + Program.AppVersion + " · 无需管理员权限 · 升级时自动保留个人配置与账号",
-                Font = new Font("Microsoft YaHei UI", 8.25f),
-                Bounds = new Rectangle(24, 52, 452, 20),
+                Bounds = new Rectangle(408, 18, 78, 28),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(39, 39, 42),
+                ForeColor = Color.FromArgb(228, 228, 231)
+            };
+            _btnLang.FlatAppearance.BorderColor = Color.FromArgb(63, 63, 70);
+            _btnLang.Click += (s, e) => { _isZh = !_isZh; ApplyLanguage(); };
+
+            _lblSub = new Label
+            {
+                Bounds = new Rectangle(24, 52, 462, 20),
                 ForeColor = Color.FromArgb(161, 161, 170)
             };
 
-            var lblDir = new Label
+            _lblDir = new Label
             {
-                Text = "安装目录",
-                Font = new Font("Microsoft YaHei UI", 8.5f),
-                Bounds = new Rectangle(24, 84, 452, 20),
+                Bounds = new Rectangle(24, 84, 462, 20),
                 ForeColor = Color.FromArgb(212, 212, 216)
             };
 
@@ -226,7 +237,7 @@ namespace AIUsageWidgetInstaller
             _txtDir = new TextBox
             {
                 Text = defaultDir,
-                Bounds = new Rectangle(24, 108, 368, 26),
+                Bounds = new Rectangle(24, 108, 372, 26),
                 BorderStyle = BorderStyle.FixedSingle,
                 BackColor = Color.FromArgb(39, 39, 42),
                 ForeColor = Color.FromArgb(244, 244, 245)
@@ -234,8 +245,7 @@ namespace AIUsageWidgetInstaller
 
             _btnBrowse = new Button
             {
-                Text = "浏览…",
-                Bounds = new Rectangle(400, 106, 76, 28),
+                Bounds = new Rectangle(404, 106, 82, 28),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(39, 39, 42),
                 ForeColor = Color.FromArgb(244, 244, 245)
@@ -245,24 +255,21 @@ namespace AIUsageWidgetInstaller
 
             _chkDesktop = new CheckBox
             {
-                Text = "创建桌面快捷方式",
-                Bounds = new Rectangle(24, 148, 200, 24),
+                Bounds = new Rectangle(24, 150, 280, 24),
                 Checked = true,
                 ForeColor = Color.FromArgb(228, 228, 231)
             };
 
             _chkStartMenu = new CheckBox
             {
-                Text = "创建开始菜单快捷方式",
-                Bounds = new Rectangle(24, 176, 220, 24),
+                Bounds = new Rectangle(24, 178, 280, 24),
                 Checked = true,
                 ForeColor = Color.FromArgb(228, 228, 231)
             };
 
             _chkLaunch = new CheckBox
             {
-                Text = "安装完成后立即启动",
-                Bounds = new Rectangle(24, 204, 220, 24),
+                Bounds = new Rectangle(24, 206, 280, 24),
                 Checked = true,
                 ForeColor = Color.FromArgb(228, 228, 231)
             };
@@ -270,16 +277,14 @@ namespace AIUsageWidgetInstaller
             _lblStatus = new Label
             {
                 Text = "",
-                Font = new Font("Microsoft YaHei UI", 8f),
-                Bounds = new Rectangle(24, 244, 260, 28),
+                Bounds = new Rectangle(24, 248, 260, 28),
                 TextAlign = ContentAlignment.MiddleLeft,
                 ForeColor = Color.FromArgb(161, 161, 170)
             };
 
             _btnInstall = new Button
             {
-                Text = "立即安装",
-                Bounds = new Rectangle(288, 242, 98, 32),
+                Bounds = new Rectangle(294, 246, 102, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White
@@ -287,31 +292,63 @@ namespace AIUsageWidgetInstaller
             _btnInstall.FlatAppearance.BorderSize = 0;
             _btnInstall.Click += OnInstall;
 
-            var btnCancel = new Button
+            _btnCancel = new Button
             {
-                Text = "取消",
-                Bounds = new Rectangle(394, 242, 82, 32),
+                Bounds = new Rectangle(404, 246, 82, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(39, 39, 42),
                 ForeColor = Color.FromArgb(244, 244, 245)
             };
-            btnCancel.FlatAppearance.BorderColor = Color.FromArgb(63, 63, 70);
-            btnCancel.Click += (s, e) => Close();
+            _btnCancel.FlatAppearance.BorderColor = Color.FromArgb(63, 63, 70);
+            _btnCancel.Click += (s, e) => Close();
 
             Controls.AddRange(new Control[]
             {
-                lblTitle, lblSub, lblDir, _txtDir, _btnBrowse,
-                _chkDesktop, _chkStartMenu, _chkLaunch, _lblStatus, _btnInstall, btnCancel
+                _lblTitle, _btnLang, _lblSub, _lblDir, _txtDir, _btnBrowse,
+                _chkDesktop, _chkStartMenu, _chkLaunch, _lblStatus, _btnInstall, _btnCancel
             });
             AcceptButton = _btnInstall;
-            CancelButton = btnCancel;
+            CancelButton = _btnCancel;
+
+            ApplyLanguage();
+        }
+
+        string AppName { get { return _isZh ? "AI 余额悬浮窗" : "AI Balance Widget"; } }
+
+        void ApplyLanguage()
+        {
+            string family = _isZh ? "Microsoft YaHei UI" : "Segoe UI";
+            Font = new Font(family, 9f);
+            _lblTitle.Font = new Font(family, 14f, FontStyle.Bold);
+            _lblSub.Font = new Font(family, 8.25f);
+            _lblDir.Font = new Font(family, 8.5f);
+            _lblStatus.Font = new Font(family, 8f);
+            _btnLang.Font = new Font("Segoe UI", 8.5f);
+
+            Text = _isZh
+                ? AppName + " v" + Program.AppVersion + " · 安装向导"
+                : AppName + " v" + Program.AppVersion + " Setup";
+            _lblTitle.Text = AppName;
+            _btnLang.Text = _isZh ? "English" : "简体中文";
+            _lblSub.Text = _isZh
+                ? "版本 " + Program.AppVersion + " · 无需管理员权限 · 升级时自动保留配置与账号"
+                : "Version " + Program.AppVersion + " · No admin required · Keeps existing settings & accounts";
+            _lblDir.Text = _isZh ? "安装目录" : "Install directory";
+            _btnBrowse.Text = _isZh ? "浏览…" : "Browse…";
+            _chkDesktop.Text = _isZh ? "创建桌面快捷方式" : "Create desktop shortcut";
+            _chkStartMenu.Text = _isZh ? "创建开始菜单快捷方式" : "Create Start Menu shortcut";
+            _chkLaunch.Text = _isZh ? "安装完成后立即启动" : "Launch after installation";
+            _btnInstall.Text = _isZh ? "立即安装" : "Install";
+            _btnCancel.Text = _isZh ? "取消" : "Cancel";
         }
 
         void OnBrowse(object sender, EventArgs e)
         {
             using (var dlg = new FolderBrowserDialog())
             {
-                dlg.Description = "选择 AI 余额悬浮窗的安装目录";
+                dlg.Description = _isZh
+                    ? "选择 AI 余额悬浮窗的安装目录"
+                    : "Choose installation folder for AI Balance Widget";
                 dlg.SelectedPath = _txtDir.Text;
                 if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedPath))
                 {
@@ -325,14 +362,17 @@ namespace AIUsageWidgetInstaller
             string targetDir = (_txtDir.Text ?? "").Trim();
             if (string.IsNullOrEmpty(targetDir))
             {
-                MessageBox.Show(this, "请填写有效的安装目录。", Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this,
+                    _isZh ? "请填写有效的安装目录。" : "Please enter a valid installation directory.",
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
             _btnInstall.Enabled = false;
             _btnBrowse.Enabled = false;
+            _btnLang.Enabled = false;
             _txtDir.Enabled = false;
-            _lblStatus.Text = "正在安装，请稍候…";
+            _lblStatus.Text = _isZh ? "正在安装，请稍候…" : "Installing, please wait…";
             Refresh();
 
             try
@@ -345,18 +385,18 @@ namespace AIUsageWidgetInstaller
 
                 if (_chkDesktop.Checked)
                 {
-                    string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Program.AppName + ".lnk");
-                    Program.CreateShortcut(lnk, exePath, targetDir, iconPath, Program.AppName);
+                    string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppName + ".lnk");
+                    Program.CreateShortcut(lnk, exePath, targetDir, iconPath, AppName);
                 }
                 if (_chkStartMenu.Checked)
                 {
-                    string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Program.AppName + ".lnk");
-                    Program.CreateShortcut(lnk, exePath, targetDir, iconPath, Program.AppName);
+                    string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppName + ".lnk");
+                    Program.CreateShortcut(lnk, exePath, targetDir, iconPath, AppName);
                 }
 
-                Program.RegisterUninstall(targetDir);
+                Program.RegisterUninstall(targetDir, _isZh);
                 _lblStatus.ForeColor = Color.FromArgb(74, 222, 128);
-                _lblStatus.Text = "安装完成！";
+                _lblStatus.Text = _isZh ? "安装完成！" : "Installation complete!";
 
                 if (_chkLaunch.Checked && File.Exists(exePath))
                 {
@@ -368,17 +408,22 @@ namespace AIUsageWidgetInstaller
                     });
                 }
 
-                MessageBox.Show(this, "AI 余额悬浮窗已安装到：\n" + targetDir, Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this,
+                    (_isZh ? "AI 余额悬浮窗已安装到：\n" : "AI Balance Widget has been installed to:\n") + targetDir,
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 Close();
             }
             catch (Exception ex)
             {
                 _btnInstall.Enabled = true;
                 _btnBrowse.Enabled = true;
+                _btnLang.Enabled = true;
                 _txtDir.Enabled = true;
                 _lblStatus.ForeColor = Color.FromArgb(248, 113, 113);
-                _lblStatus.Text = "安装失败";
-                MessageBox.Show(this, "安装失败：" + ex.Message, Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _lblStatus.Text = _isZh ? "安装失败" : "Installation failed";
+                MessageBox.Show(this,
+                    (_isZh ? "安装失败：" : "Installation failed: ") + ex.Message,
+                    AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }

@@ -78,8 +78,10 @@ function Complete-CodexOAuthCodeExchange {
         [Parameter(Mandatory)][string]$ClientId,
         [Parameter(Mandatory)][string]$CodeVerifier,
         [Parameter(Mandatory)][string]$TokenUrl,
-        [string]$SnapshotRoot
+        [string]$SnapshotRoot,
+        [string]$Language = 'en-US'
     )
+    $isEn = ($Language -eq 'en-US')
     Add-Type -AssemblyName System.Net.Http
     $handler = New-Object System.Net.Http.HttpClientHandler
     $handler.UseProxy = $true
@@ -100,7 +102,7 @@ function Complete-CodexOAuthCodeExchange {
         $text = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
         $statusCode = [int]$resp.StatusCode
         if ($statusCode -lt 200 -or $statusCode -ge 300) {
-            throw ("令牌交换失败 (HTTP {0})" -f $statusCode)
+            throw $(if ($isEn) { "Token exchange failed (HTTP $statusCode)" } else { "令牌交换失败 (HTTP $statusCode)" })
         }
         $data = $text | ConvertFrom-Json -ErrorAction Stop
     } finally {
@@ -110,7 +112,7 @@ function Complete-CodexOAuthCodeExchange {
     }
 
     if (-not $data.access_token -or -not $data.refresh_token) {
-        throw '登录返回缺少必要令牌，请重试'
+        throw $(if ($isEn) { 'Missing required OAuth tokens. Please try again.' } else { '登录返回缺少必要令牌，请重试' })
     }
     $claims = Get-CodexIdTokenClaims ([string]$data.id_token)
     $accountId = ''
@@ -127,7 +129,7 @@ function Complete-CodexOAuthCodeExchange {
         }
     }
     if (-not $accountId) {
-        throw '无法识别该 ChatGPT 账号 ID，请重试'
+        throw $(if ($isEn) { 'Unable to identify ChatGPT account ID. Please try again.' } else { '无法识别该 ChatGPT 账号 ID，请重试' })
     }
 
     $raw = [ordered]@{
@@ -280,9 +282,11 @@ function Show-CodexLoginDialog {
         }
         $st.Listener = $listener
         $ps = [powershell]::Create()
+        $uiLang = if ($script:Language -eq 'zh-CN') { 'zh-CN' } else { 'en-US' }
         [void]$ps.AddScript({
-            param($Dir, $Listener, $ExpectedState, $RedirectUri, $ClientId, $CodeVerifier, $TokenUrl, $SnapshotRoot, $Cancel)
+            param($Dir, $Listener, $ExpectedState, $RedirectUri, $ClientId, $CodeVerifier, $TokenUrl, $SnapshotRoot, $Cancel, $Lang)
             $ErrorActionPreference = 'Stop'
+            $isEn = ($Lang -eq 'en-US')
             . (Join-Path $Dir 'UsageValidation.ps1')
             . (Join-Path $Dir 'SecureSnapshot.ps1')
             . (Join-Path $Dir 'CodexLogin.ps1')
@@ -291,7 +295,9 @@ function Show-CodexLoginDialog {
             $ctxTask = $Listener.GetContextAsync()
             while (-not $ctxTask.IsCompleted) {
                 if ($Cancel.IsCancellationRequested) { return [pscustomobject]@{ Canceled = $true } }
-                if ([datetime]::UtcNow -gt $deadline) { throw '登录超时（3 分钟），请重试' }
+                if ([datetime]::UtcNow -gt $deadline) {
+                    throw $(if ($isEn) { 'Sign-in timed out (3 minutes). Please try again.' } else { '登录超时（3 分钟），请重试' })
+                }
                 Start-Sleep -Milliseconds 120
             }
             $ctx = $ctxTask.GetAwaiter().GetResult()
@@ -300,7 +306,8 @@ function Show-CodexLoginDialog {
 
             $sendHtml = {
                 param([string]$Title, [string]$Body, [int]$StatusCode = 200)
-                $html = "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><title>$Title</title><style>body{font-family:'Microsoft YaHei',sans-serif;background:#18181b;color:#f4f4f5;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}main{background:#27272a;padding:28px 36px;border-radius:12px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.4)}h2{margin:0 0 10px}p{margin:0;color:#a1a1aa}</style></head><body><main><h2>$Title</h2><p>$Body</p></main></body></html>"
+                $htmlLang = if ($isEn) { 'en' } else { 'zh-CN' }
+                $html = "<!doctype html><html lang='$htmlLang'><head><meta charset='utf-8'><title>$Title</title><style>body{font-family:'Segoe UI','Microsoft YaHei',sans-serif;background:#18181b;color:#f4f4f5;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}main{background:#27272a;padding:28px 36px;border-radius:12px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.4)}h2{margin:0 0 10px}p{margin:0;color:#a1a1aa}</style></head><body><main><h2>$Title</h2><p>$Body</p></main></body></html>"
                 $bytes = [Text.Encoding]::UTF8.GetBytes($html)
                 $resp.StatusCode = $StatusCode
                 $resp.ContentType = 'text/html; charset=utf-8'
@@ -312,26 +319,33 @@ function Show-CodexLoginDialog {
             $err = $req.QueryString['error']
             if ($err) {
                 $errDesc = $req.QueryString['error_description']
-                & $sendHtml '登录未完成' ("授权被取消或失败：" + [string]$errDesc) 400
-                throw ("授权失败: " + $(if ($errDesc) { $errDesc } else { $err }))
+                $titleTxt = if ($isEn) { 'Sign-in Incomplete' } else { '登录未完成' }
+                $bodyTxt = if ($isEn) { "Authorization canceled or failed: " + [string]$errDesc } else { "授权被取消或失败：" + [string]$errDesc }
+                & $sendHtml $titleTxt $bodyTxt 400
+                throw $(if ($isEn) { "Authorization failed: " + $(if ($errDesc) { $errDesc } else { $err }) } else { "授权失败: " + $(if ($errDesc) { $errDesc } else { $err }) })
             }
             $gotState = [string]$req.QueryString['state']
             $code = [string]$req.QueryString['code']
             if (-not $code -or $gotState -cne $ExpectedState) {
-                & $sendHtml '校验失败' '回调参数无效或状态不匹配，请回到悬浮窗重新发起登录。' 400
-                throw '回调参数校验失败，请重试'
+                $titleTxt = if ($isEn) { 'Validation Failed' } else { '校验失败' }
+                $bodyTxt = if ($isEn) { 'Invalid callback parameters or state mismatch. Please retry from the widget.' } else { '回调参数无效或状态不匹配，请回到悬浮窗重新发起登录。' }
+                & $sendHtml $titleTxt $bodyTxt 400
+                throw $(if ($isEn) { 'Callback validation failed. Please try again.' } else { '回调参数校验失败，请重试' })
             }
 
             try {
-                $saved = Complete-CodexOAuthCodeExchange -Code $code -RedirectUri $RedirectUri -ClientId $ClientId -CodeVerifier $CodeVerifier -TokenUrl $TokenUrl -SnapshotRoot $SnapshotRoot
+                $saved = Complete-CodexOAuthCodeExchange -Code $code -RedirectUri $RedirectUri -ClientId $ClientId -CodeVerifier $CodeVerifier -TokenUrl $TokenUrl -SnapshotRoot $SnapshotRoot -Language $Lang
                 $acctText = if ($saved.Email) { $saved.Email } elseif ($saved.DisplayName) { $saved.DisplayName } else { $saved.RowId }
-                & $sendHtml '登录成功' ("已添加 ChatGPT 账号：$acctText。您可以关闭此标签页并返回 AI 余额悬浮窗。") 200
+                $titleTxt = if ($isEn) { 'Signed In' } else { '登录成功' }
+                $bodyTxt = if ($isEn) { "Added ChatGPT account: $acctText. You can close this tab and return to AI Balance Widget." } else { "已添加 ChatGPT 账号：$acctText。您可以关闭此标签页并返回 AI 余额悬浮窗。" }
+                & $sendHtml $titleTxt $bodyTxt 200
                 return [pscustomobject]@{ Canceled = $false; Result = $saved }
             } catch {
-                & $sendHtml '保存失败' $_.Exception.Message 500
+                $titleTxt = if ($isEn) { 'Save Failed' } else { '保存失败' }
+                & $sendHtml $titleTxt $_.Exception.Message 500
                 throw
             }
-        }).AddArgument($script:WidgetDir).AddArgument($listener).AddArgument($pkce.State).AddArgument($redirectUri).AddArgument($clientId).AddArgument($pkce.CodeVerifier).AddArgument($tokenUrl).AddArgument($script:SecureSnapshotRoot).AddArgument($st.Cancel.Token)
+        }).AddArgument($script:WidgetDir).AddArgument($listener).AddArgument($pkce.State).AddArgument($redirectUri).AddArgument($clientId).AddArgument($pkce.CodeVerifier).AddArgument($tokenUrl).AddArgument($script:SecureSnapshotRoot).AddArgument($st.Cancel.Token).AddArgument($uiLang)
         $st.Ps = $ps
         $st.Handle = $ps.BeginInvoke()
         $lblStatus.ForeColor = $textC

@@ -1,6 +1,6 @@
 ﻿# Build script for AI Balance Widget: compiles launcher, uninstaller, portable zip, and single-file Setup exe.
 param(
-    [string]$Version = '1.0.0'
+    [string]$Version = '1.1.0'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -77,7 +77,7 @@ Get-ChildItem -LiteralPath $appDir -File | Where-Object { $_.Extension -in @('.p
     Copy-Item -Destination "$stageDir\app" -Force
 Copy-Item -LiteralPath "$appDir\strings\zh-CN.json" -Destination "$stageDir\app\strings\zh-CN.json" -Force
 Copy-Item -LiteralPath "$appDir\strings\en-US.json" -Destination "$stageDir\app\strings\en-US.json" -Force
-foreach ($doc in @('README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md')) {
+foreach ($doc in @('README.md', 'README.zh-CN.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md')) {
     $docPath = Join-Path $repoRoot $doc
     if (Test-Path -LiteralPath $docPath -PathType Leaf) {
         Copy-Item -LiteralPath $docPath -Destination $stageDir -Force

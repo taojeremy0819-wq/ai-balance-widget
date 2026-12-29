@@ -29,7 +29,7 @@ try {
         foreach ($kind in @($preset.providers.Keys)) {
             $preset.providers[$kind] = ($kind -in @('codex', 'deepseek', 'workbuddy')) -or ($kind -eq 'gemini' -and $hasAgySnap)
         }
-        $preset.language = 'zh-CN'
+        $preset.language = 'auto'
         $preset.theme = 'dark'
         $preset.showTrend = $false
         $preset.showForecast = $false

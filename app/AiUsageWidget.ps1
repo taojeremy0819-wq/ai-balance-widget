@@ -42,7 +42,7 @@ $ErrorActionPreference = 'Stop'
 
 # Demo mode renders fixed rows so screenshots and UI checks need neither
 # credentials nor network access; it never touches credentials, history or state.
-$script:AppVersion = '1.0.0'
+$script:AppVersion = '1.1.0'
 $script:DemoMode = $false
 # 趋势图窗口按需创建：$script:TrendForm 保存当前窗口，关闭后置空再重建。
 # 变量名不能叫 TrendWindow：脚本顶层的 $script:X 与 -X 开关参数是同一个变量，
@@ -2820,11 +2820,16 @@ function Get-CopilotRowData {
 # --- Rows / UI ---
 
 function Get-DemoRowTable {
+    $isEn = ($script:Language -eq 'en-US')
+    $cBurstReset = if ($isEn) { '3h 20m' } else { '3时20分' }
+    $cWeekReset  = if ($isEn) { '4d 12h' } else { '4天12时' }
+    $gBurstReset = if ($isEn) { '4h 10m' } else { '4时10分' }
+    $gWeekReset  = if ($isEn) { '5d 6h' } else { '5天6时' }
     return @(
         [pscustomobject]@{ Id = 'demo-deepseek'; Kind = 'deepseek'; Name = 'DeepSeek'; OpenUrl = $script:DeepSeekUsagePageUrl; Percent = 0.0; Display = '¥128.50'; Value = 128.50; Unit = 'CNY'; Detail = ((T 'row.balanceToppedUp' @('¥120.00')) + ' · ' + (T 'row.balanceGranted' @('¥8.50'))); TrendPct = @(0, 0, 0, 0, 0, 0, 0) }
         [pscustomobject]@{ Id = 'demo-workbuddy'; Kind = 'workbuddy'; Name = 'WorkBuddy'; OpenUrl = $script:WorkBuddyUsagePageUrl; Percent = 6.25; Display = (T 'workbuddy.balance' @('2400')); DailyUsed = 18.5; Detail = (T 'workbuddy.detail' @('160', '2560')); TrendPct = @(2, 2.5, 3, 4, 4.8, 5.5, 6.25) }
-        [pscustomobject]@{ Id = 'demo-codex'; Kind = 'codex'; Name = 'ChatGPT'; OpenUrl = $script:CodexUsagePageUrl; Percent = 36.0; Display = '86%'; BurstRemaining = 86.0; WeeklyRemaining = 64.0; BurstResetText = '3时20分'; WeeklyResetText = '4天12时'; Detail = ''; TrendPct = @(12, 18, 22, 26, 30, 33, 36) }
-        [pscustomobject]@{ Id = 'demo-gemini'; Kind = 'gemini'; Name = 'Gemini'; OpenUrl = $script:GeminiUsagePageUrl; Percent = 78.0; Display = '92%'; BurstRemaining = 92.0; WeeklyRemaining = 78.0; BurstResetText = '4时10分'; WeeklyResetText = '5天6时'; Detail = ''; TrendPct = @(95, 92, 89, 86, 83, 80, 78) }
+        [pscustomobject]@{ Id = 'demo-codex'; Kind = 'codex'; Name = 'ChatGPT'; OpenUrl = $script:CodexUsagePageUrl; Percent = 36.0; Display = '86%'; BurstRemaining = 86.0; WeeklyRemaining = 64.0; BurstResetText = $cBurstReset; WeeklyResetText = $cWeekReset; Detail = ''; TrendPct = @(12, 18, 22, 26, 30, 33, 36) }
+        [pscustomobject]@{ Id = 'demo-gemini'; Kind = 'gemini'; Name = 'Gemini'; OpenUrl = $script:GeminiUsagePageUrl; Percent = 78.0; Display = '92%'; BurstRemaining = 92.0; WeeklyRemaining = 78.0; BurstResetText = $gBurstReset; WeeklyResetText = $gWeekReset; Detail = ''; TrendPct = @(95, 92, 89, 86, 83, 80, 78) }
     )
 }
 

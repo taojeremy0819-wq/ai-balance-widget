@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Management;
 using System.Windows.Forms;
@@ -11,7 +12,16 @@ namespace AIUsageWidgetUninstaller
     static class Program
     {
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AIUsageWidget";
-        const string ShortcutName = "AI 余额悬浮窗.lnk";
+        static readonly string[] ShortcutNames = { "AI 余额悬浮窗.lnk", "AI Balance Widget.lnk" };
+
+        public static bool IsZh
+        {
+            get
+            {
+                try { return CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase); }
+                catch { return false; }
+            }
+        }
 
         [STAThread]
         static void Main()
@@ -29,9 +39,12 @@ namespace AIUsageWidgetUninstaller
         public static void PerformUninstall(string installDir, bool purgeData)
         {
             StopRunningWidget();
-            RemoveShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), ShortcutName));
-            RemoveShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), ShortcutName));
-            RemoveShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), ShortcutName));
+            foreach (string name in ShortcutNames)
+            {
+                TryDeleteFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), name));
+                TryDeleteFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), name));
+                TryDeleteFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), name));
+            }
 
             try
             {
@@ -51,6 +64,7 @@ namespace AIUsageWidgetUninstaller
                 TryDeleteDir(appDir);
                 TryDeleteFile(Path.Combine(installDir, "AIUsageWidget.exe"));
                 TryDeleteFile(Path.Combine(installDir, "README.md"));
+                TryDeleteFile(Path.Combine(installDir, "README.zh-CN.md"));
                 TryDeleteFile(Path.Combine(installDir, "README_WORKBUDDY.md"));
                 TryDeleteFile(Path.Combine(installDir, "THIRD_PARTY_NOTICES.md"));
                 TryDeleteFile(Path.Combine(installDir, "LICENSE"));
@@ -109,11 +123,6 @@ namespace AIUsageWidgetUninstaller
             System.Threading.Thread.Sleep(400);
         }
 
-        static void RemoveShortcut(string path)
-        {
-            TryDeleteFile(path);
-        }
-
         static void TryDeleteFile(string path)
         {
             try { if (File.Exists(path)) File.Delete(path); } catch { }
@@ -132,45 +141,48 @@ namespace AIUsageWidgetUninstaller
 
         public UninstallForm(string installDir)
         {
+            bool zh = Program.IsZh;
             _installDir = installDir;
-            Text = "卸载 AI 余额悬浮窗";
-            ClientSize = new Size(440, 188);
+            Text = zh ? "卸载 AI 余额悬浮窗" : "Uninstall AI Balance Widget";
+            ClientSize = new Size(460, 192);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            Font = new Font("Microsoft YaHei UI", 9f);
+            Font = new Font(zh ? "Microsoft YaHei UI" : "Segoe UI", 9f);
             BackColor = Color.FromArgb(24, 24, 27);
             ForeColor = Color.FromArgb(244, 244, 245);
 
             var lblTitle = new Label
             {
-                Text = "确定要卸载 AI 余额悬浮窗吗？",
-                Font = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold),
-                Bounds = new Rectangle(20, 18, 400, 26),
+                Text = zh ? "确定要卸载 AI 余额悬浮窗吗？" : "Uninstall AI Balance Widget?",
+                Font = new Font(zh ? "Microsoft YaHei UI" : "Segoe UI", 10.5f, FontStyle.Bold),
+                Bounds = new Rectangle(20, 18, 420, 26),
                 ForeColor = Color.FromArgb(244, 244, 245)
             };
 
             var lblPath = new Label
             {
-                Text = "安装目录：" + _installDir,
-                Bounds = new Rectangle(20, 50, 400, 34),
+                Text = (zh ? "安装目录：" : "Install directory: ") + _installDir,
+                Bounds = new Rectangle(20, 50, 420, 34),
                 ForeColor = Color.FromArgb(161, 161, 170),
-                Font = new Font("Microsoft YaHei UI", 8.25f)
+                Font = new Font(zh ? "Microsoft YaHei UI" : "Segoe UI", 8.25f)
             };
 
             _chkPurge = new CheckBox
             {
-                Text = "同时删除个人配置、历史记录与本地加密账号",
-                Bounds = new Rectangle(20, 92, 400, 24),
+                Text = zh
+                    ? "同时删除个人配置、历史记录与本地加密账号"
+                    : "Also remove settings, history, and saved local encrypted accounts",
+                Bounds = new Rectangle(20, 92, 420, 28),
                 Checked = false,
                 ForeColor = Color.FromArgb(228, 228, 231)
             };
 
             var btnUninstall = new Button
             {
-                Text = "确认卸载",
-                Bounds = new Rectangle(228, 136, 94, 32),
+                Text = zh ? "确认卸载" : "Uninstall",
+                Bounds = new Rectangle(246, 140, 96, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(220, 38, 38),
                 ForeColor = Color.White
@@ -180,8 +192,8 @@ namespace AIUsageWidgetUninstaller
 
             var btnCancel = new Button
             {
-                Text = "取消",
-                Bounds = new Rectangle(332, 136, 88, 32),
+                Text = zh ? "取消" : "Cancel",
+                Bounds = new Rectangle(352, 140, 88, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(39, 39, 42),
                 ForeColor = Color.FromArgb(244, 244, 245)
@@ -195,8 +207,13 @@ namespace AIUsageWidgetUninstaller
 
         void OnUninstallClick(object sender, EventArgs e)
         {
+            bool zh = Program.IsZh;
             Program.PerformUninstall(_installDir, _chkPurge.Checked);
-            MessageBox.Show("卸载完成。", "AI 余额悬浮窗", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(
+                zh ? "卸载完成。" : "Uninstall complete.",
+                zh ? "AI 余额悬浮窗" : "AI Balance Widget",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
             Close();
         }
     }
