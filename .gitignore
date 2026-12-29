@@ -1,0 +1,32 @@
+# Build artifacts
+dist/
+*.exe
+*.zip
+build/*.tmp
+build/payload.zip
+
+# Runtime private data & credentials (never commit)
+ai-config.json
+ai-state.json
+ai-last-cache.json
+ai-install.json
+ai-widget.log
+startup-error.log
+grok-aliases.json
+history/
+accounts/
+*.snapshot
+*.jsonl
+*.log
+*.tmp
+*.bak
+ai-usage-*.csv
+ai-usage-*.md
+ai-usage-*.html
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
